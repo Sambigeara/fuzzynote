@@ -20,13 +20,14 @@
 // head's lead, drawn as a box while the selection does not touch it. In a row the box is drawn as
 // the list draws it and ticked by the page when it is pressed; in the open body it is drawn as a
 // body's box is, which a press does not tick. A row's head is one line, read as a head is read in
-// the list (see render.js). In a place, the place's labels that end the head read hidden, in a row
-// and in the open body alike, as the row reads off the cursor, until the caret goes into them; a
-// caret before them, where the caret lands, leaves them hidden and writes before them.
+// the list (see render.js). What the engine's reading of the row leaves off the end of the head,
+// a place's labels and the brackets of its links, reads hidden, in a row and in the open body
+// alike, as the row reads off the cursor, until the caret goes into it; a caret before it, where
+// the caret lands, leaves it hidden and writes before it.
 //
 // Nothing here changes the text. Decorations hide marks and draw in their place, so the note, its
-// undo, a copy and a paste are the source. Only marks are hidden, and a place's labels, and each
-// only within its own line, since a decoration given by a plugin may not cover a line break; a
+// undo, a copy and a paste are the source. Only marks are hidden, and the head's hidden end, and
+// each only within its own line, since a decoration given by a plugin may not cover a line break; a
 // table in a body, drawn in place of its lines, is the one exception, and is made apart (see
 // `tables`). A line read is as high as written but for what its marks take once wrapped, a
 // heading's size being its line's and a fence's line its band. What a block of code holds stays as
@@ -46,9 +47,9 @@ import { between, body, follows, imageId, picture } from './render.js';
 // The text is a row's head, one line, and not a whole note.
 export const asHead = Facet.define({ combine: (given) => given.length > 0 });
 
-// The place's labels that end the head, which its row reads without, as the page has them from
-// the engine; none outside a place.
-export const placeLabels = Facet.define({ combine: (given) => given[0] ?? '' });
+// The end of the head its row reads without, a place's labels and the brackets of its links, as
+// the page has it from the engine; none where the row reads the head whole.
+export const hiddenEnd = Facet.define({ combine: (given) => given[0] ?? '' });
 
 class Bullet extends WidgetType {
   eq() {
@@ -336,29 +337,29 @@ function reading(view, arrived) {
       },
     });
   }
-  // A place's labels that end the head read hidden until the caret goes into them, past their
-  // start, so that the caret landing before them, and what it types there, leave them so.
-  const labels = labelsAt(state);
-  const into = (r) => r.to > labels.from && r.from <= labels.to;
-  if (labels && (arrived || !selection.ranges.some(into))) hide(labels.from, labels.to);
+  // The head's hidden end reads hidden until the caret goes into it, past its start, so that the
+  // caret landing before it, and what it types there, leave it so.
+  const end = hiddenEndAt(state);
+  const into = (r) => r.to > end.from && r.from <= end.to;
+  if (end && (arrived || !selection.ranges.some(into))) hide(end.from, end.to);
   return Decoration.set(out, true);
 }
 
-// Where the place's labels are while they end the head: from the space before them to the end of
-// its line. A new note's head that is nothing but them reads as nothing, a title to write.
-export function labelsAt(state) {
-  const labels = state.facet(placeLabels);
-  if (!labels) return null;
+// Where the head's hidden end is while it still ends the head: from the space before it to the end
+// of its line. A new note's head that is nothing but it reads as nothing, a title to write.
+export function hiddenEndAt(state) {
+  const hidden = state.facet(hiddenEnd);
+  if (!hidden) return null;
   const line = state.doc.line(1);
   const kept = line.text.trimEnd().length;
-  const from = kept - labels.length;
-  if (from < 0 || line.text.slice(from, kept) !== labels) return null;
+  const from = kept - hidden.length;
+  if (from < 0 || line.text.slice(from, kept) !== hidden) return null;
   return { from: line.from + from, to: line.to };
 }
 
-// Where what a head reads ends: before the place's labels while they end it, or at its end. A
+// Where what a head reads ends: before its hidden end while that ends it, or at its end. A
 // caret the page puts past it goes there.
-export const readEnd = (state) => labelsAt(state)?.from ?? state.doc.length;
+export const readEnd = (state) => hiddenEndAt(state)?.from ?? state.doc.length;
 
 // Whether a transaction put the whole text in place of the old, as a version from elsewhere does,
 // which leaves nothing for a held reading to be moved through.

@@ -31,7 +31,7 @@ import { parseCode } from '@lezer/markdown';
 import { CodeMirror, Vim, getCM, vim } from '@replit/codemirror-vim';
 import { between, follows, highlighter, imageId, language, line, markdown } from './render.js';
 import {
-  arrivedAt, asHead, cellAt, fromPage, labelsAt, picturesChanged, placeLabels, readEnd, readWhereNotWritten,
+  arrivedAt, asHead, cellAt, fromPage, hiddenEnd, hiddenEndAt, picturesChanged, readEnd, readWhereNotWritten,
   readingMoved, writtenIn,
 } from './reading.js';
 
@@ -174,23 +174,24 @@ function linkAt(view, pos) {
   return null;
 }
 
-// Enter in a head with nothing after the caret but the place's labels, read hidden, breaks the line
-// after them and not at the caret, so that they stay on the head, where their row reads them, and
-// the caret starts the line under it, the spaces either side of it let go. A head with nothing in
-// it yet but a box is no title to keep them on, and there, as anywhere else, Enter is Enter.
-const breakPastLabels = (view) => {
+// Enter in a head with nothing after the caret but its hidden end, the place's labels and the
+// brackets of its links its row reads without, breaks the line after it and not at the caret, so
+// that it stays on the head, where the row reads it, and the caret starts the line under it, the
+// spaces either side of it let go. A head with nothing in it yet but a box is no title to keep it
+// on, and there, as anywhere else, Enter is Enter.
+const breakPastHidden = (view) => {
   const { state } = view;
-  const labels = labelsAt(state);
+  const end = hiddenEndAt(state);
   const { main } = state.selection;
-  if (!labels || state.selection.ranges.length > 1 || !main.empty || main.head > labels.from) return false;
-  if (state.sliceDoc(main.head, labels.from).trim()) return false;
-  const before = state.sliceDoc(0, labels.from);
+  if (!end || state.selection.ranges.length > 1 || !main.empty || main.head > end.from) return false;
+  if (state.sliceDoc(main.head, end.from).trim()) return false;
+  const before = state.sliceDoc(0, end.from);
   if (!before.replace(/^\[[ x]\]/, '').trim()) return false;
   const words = before.trimEnd().length;
-  const changes = state.changes([{ from: words, to: labels.from }, { from: labels.to, insert: '\n' }]);
+  const changes = state.changes([{ from: words, to: end.from }, { from: end.to, insert: '\n' }]);
   view.dispatch({
     changes,
-    selection: { anchor: changes.mapPos(labels.to, 1) },
+    selection: { anchor: changes.mapPos(end.to, 1) },
     scrollIntoView: true,
     userEvent: 'input',
   });
@@ -287,18 +288,18 @@ const breakLine = (view) => {
 };
 
 // A press past the end of the head's words, or a step up onto the head from the line under it,
-// lands before the place's labels read hidden, where the caret lands on a row, rather than among
-// them, which would show them and write after them. End, or an arrow along the head, as vim's `$`
-// and `l`, still goes into them, and once they show a press among them is a press like any other.
-const landBeforeLabels = EditorState.transactionFilter.of((tr) => {
+// lands before the head's hidden end, where the caret lands on a row, rather than in it, which
+// would show it and write after it. End, or an arrow along the head, as vim's `$` and `l`, still
+// goes into it, and once it shows a press in it is a press like any other.
+const landBeforeHidden = EditorState.transactionFilter.of((tr) => {
   if (tr.docChanged || !tr.selection) return tr;
-  const labels = labelsAt(tr.startState);
+  const end = hiddenEndAt(tr.startState);
   const { main, ranges } = tr.selection;
-  if (!labels || ranges.length > 1 || !main.empty || main.head <= labels.from || main.head > labels.to) return tr;
-  if (tr.startState.selection.ranges.some((r) => r.to > labels.from && r.from <= labels.to)) return tr;
+  if (!end || ranges.length > 1 || !main.empty || main.head <= end.from || main.head > end.to) return tr;
+  if (tr.startState.selection.ranges.some((r) => r.to > end.from && r.from <= end.to)) return tr;
   const was = tr.startState.doc.lineAt(tr.startState.selection.main.head).number;
   if (was === 1 && !tr.isUserEvent('select.pointer')) return tr;
-  return [tr, { selection: EditorSelection.cursor(labels.from), sequential: true }];
+  return [tr, { selection: EditorSelection.cursor(end.from), sequential: true }];
 });
 
 // Bold, italic and code, as the chords of every editor make them: wrapped round what is selected,
@@ -528,8 +529,8 @@ export function mount(hooks, foot) {
   ];
   // A body wraps, and its keys are an editor's: Enter on a list item starts the next one (see
   // continueList) and is otherwise a newline keeping the indent before the caret (see breakLine),
-  // as Shift-Enter always is, but before the place's labels that end the head (see
-  // breakPastLabels). Ctrl-O does nothing here, so that it never reaches the browser's file dialog.
+  // as Shift-Enter always is, but before the head's hidden end (see
+  // breakPastHidden). Ctrl-O does nothing here, so that it never reaches the browser's file dialog.
   // Tab indents four spaces and Shift-Tab takes the indent back, as in any editor, rather than
   // moving the focus off the page's text: Escape, `:q` or the word in the foot is the way out. A
   // press on a link read follows it, and the caret stays where it was; one on a drawn table goes
@@ -566,7 +567,7 @@ export function mount(hooks, foot) {
     spotsMoved,
     vimSlot.of(vimKeys()),
     keymap.of([
-      { key: 'Enter', run: breakPastLabels, shift: breakPastLabels },
+      { key: 'Enter', run: breakPastHidden, shift: breakPastHidden },
       { key: 'Enter', run: continueList },
       { key: 'Enter', run: breakLine, shift: breakLine },
       { key: 'Ctrl-o', run: () => true },
@@ -582,8 +583,8 @@ export function mount(hooks, foot) {
     history(),
     note,
     indentUnit.of('    '),
-    placeLabels.of(hidden),
-    landBeforeLabels,
+    hiddenEnd.of(hidden),
+    landBeforeHidden,
     panels({ bottomContainer: foot }),
     EditorView.lineWrapping,
     ...shared,
@@ -597,7 +598,7 @@ export function mount(hooks, foot) {
     headLine,
     oneLine,
     asHead.of(true),
-    placeLabels.of(hidden),
+    hiddenEnd.of(hidden),
     EditorView.cursorScrollMargin.of({ x: margin, y: 5 }),
     EditorView.contentAttributes.of({ 'aria-multiline': 'false' }),
     ...shared,
@@ -623,7 +624,7 @@ export function mount(hooks, foot) {
     dom: view.dom,
     contentDOM: view.contentDOM,
     scrollDOM: view.scrollDOM,
-    // A head, given the place's labels its row reads without, with the caret at `at` or where what
+    // A head, given the end of it its row reads without, with the caret at `at` or where what
     // it reads ends, whichever is sooner. It is opened where it is to be shown, whose letters say
     // how wide five of them are.
     openHead(text, at, hidden = '') {
@@ -633,14 +634,14 @@ export function mount(hooks, foot) {
       const state = EditorState.create({ doc: text, extensions: head(hidden, margin) });
       view.setState(state.update({ selection: EditorSelection.cursor(Math.min(at, readEnd(state))) }).state);
     },
-    // The whole note, given the place's labels its head reads without, with the caret at `at`, or
-    // before the labels if that is among them.
+    // The whole note, given the end of its head its row reads without, with the caret at `at`, or
+    // before that end if `at` is in it.
     openBody(text, at, hidden = '') {
       whole = true;
       spotsGone();
       const state = EditorState.create({ doc: text, extensions: body(hidden) });
-      const labels = labelsAt(state);
-      const caret = labels && at > labels.from && at <= labels.to ? labels.from : at;
+      const end = hiddenEndAt(state);
+      const caret = end && at > end.from && at <= end.to ? end.from : at;
       view.setState(state.update({ selection: EditorSelection.cursor(caret) }).state);
       listen();
     },
@@ -671,7 +672,7 @@ export function mount(hooks, foot) {
       if (at != null) view.dispatch({ selection: EditorSelection.cursor(at), userEvent: 'select.pointer' });
     },
     text: () => view.state.doc.toString(),
-    // A head as its row reads it, without the place's labels while they end it.
+    // A head as its row reads it, without its hidden end while that ends it.
     reads: () => view.state.doc.sliceString(0, readEnd(view.state)),
     selection: () => ({ anchor: view.state.selection.main.anchor, head: view.state.selection.main.head }),
     focus: () => view.focus(),
@@ -686,7 +687,7 @@ export function mount(hooks, foot) {
     },
     // Where the caret is, for the page to draw: the position's own rectangle, on the side of the
     // soft wrap the selection keeps to, the right edge of the letter after it when that letter is
-    // on the same line and shown, which a place's labels read hidden are not, and the line it is
+    // on the same line and shown, which a head's hidden end is not, and the line it is
     // on, whose size a heading's or the head's own may be.
     caret() {
       const { empty, head, assoc } = view.state.selection.main;

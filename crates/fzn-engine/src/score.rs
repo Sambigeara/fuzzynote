@@ -114,7 +114,8 @@ pub struct Reason {
     pub text: String,
     /// The notes it was found as written about, by id, named after the text as `about` and the
     /// note's name. They are held by id and not by head because a note is named as whoever shows
-    /// it reads it, which the engine does not know: in a place, without the place's labels.
+    /// it reads it, which the engine does not know: in a place without the place's labels, and
+    /// anywhere without the brackets of its links that end its head.
     pub about: Vec<String>,
 }
 

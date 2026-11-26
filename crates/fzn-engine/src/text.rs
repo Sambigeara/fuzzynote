@@ -125,38 +125,50 @@ pub struct Facts {
 /// person straight after a `!` that starts a word is not one, since on the line that `!` leaves
 /// it out, and a note written from such a line should not carry what it was meant to leave out.
 pub fn facts(text: &str) -> Facts {
-    read(text).0
+    read(text).facts
 }
 
 /// Where each image's address is in a text, in characters, `fzn:` and its digits, in the order
 /// they come, an image referred to twice being there twice: the addresses [`facts`] reads and no
 /// others, since it is the same reading.
 pub(crate) fn addresses(text: &str) -> Vec<std::ops::Range<usize>> {
-    read(text).1
+    read(text).addresses
 }
 
-/// Where each `[[link]]` is in a text, in bytes, with the name [`facts`] reads in it, in the
-/// order they come: the links [`facts`] reads and no others, since it is the same reading.
-pub(crate) fn links_at(text: &str) -> Vec<(std::ops::Range<usize>, String)> {
+/// A `[[link]]` where it is in a text, brackets and all.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Bracketed {
+    pub(crate) at: std::ops::Range<usize>,
+    /// The name [`facts`] reads in it.
+    pub(crate) name: String,
+    /// Whether it holds only the name, with no alias after a `|` and no section after a `#`.
+    pub(crate) bare: bool,
+}
+
+/// Where each `[[link]]` is in a text, in bytes, in the order they come: the links [`facts`]
+/// reads and no others, since it is the same reading.
+pub(crate) fn links_at(text: &str) -> Vec<Bracketed> {
     let bytes: Vec<usize> = text
         .char_indices()
         .map(|(at, _)| at)
         .chain([text.len()])
         .collect();
     read(text)
-        .2
+        .links
         .into_iter()
-        .map(|(at, name)| (bytes[at.start]..bytes[at.end], name))
+        .map(|link| Bracketed {
+            at: bytes[link.at.start]..bytes[link.at.end],
+            ..link
+        })
         .collect()
 }
 
-/// A text as [`read`] reads it: its facts, and where its images' addresses and its links are,
-/// in characters.
-type Reading = (
-    Facts,
-    Vec<std::ops::Range<usize>>,
-    Vec<(std::ops::Range<usize>, String)>,
-);
+/// A text as [`read`] reads it, its places in characters.
+struct Reading {
+    facts: Facts,
+    addresses: Vec<std::ops::Range<usize>>,
+    links: Vec<Bracketed>,
+}
 
 /// The facts of a text, and where its images' addresses and its links are, read in one pass, so
 /// that what is rewritten as an image's address, or taken as a link, is exactly what is read as
@@ -201,7 +213,11 @@ fn read(text: &str) -> Reading {
             })
         } else if c == '[' && chars.get(i + 1) == Some(&'[') {
             take_wikilink(&chars, i + 2).map(|(target, end)| {
-                links.push((i..end, target.clone()));
+                links.push(Bracketed {
+                    at: i..end,
+                    name: target.clone(),
+                    bare: !chars[i + 2..end - 2].iter().any(|&c| c == '|' || c == '#'),
+                });
                 f.links.push(target);
                 end
             })
@@ -243,7 +259,11 @@ fn read(text: &str) -> Reading {
     }
     f.dates.sort_unstable();
     f.dates.dedup();
-    (f, addresses, links)
+    Reading {
+        facts: f,
+        addresses,
+        links,
+    }
 }
 
 /// The stretches of a text that are code, as character ranges, sorted and apart, with their
@@ -377,7 +397,7 @@ pub fn has_body(text: &str) -> bool {
 }
 
 /// A label written as a word of its own: a tag, a person, or a day written `2026-10-16`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Labelled {
     Tag(String),
     Mention(String),
@@ -1157,6 +1177,24 @@ mod tests {
     fn wikilinks_normalise_and_strip_aliases_and_sections() {
         let f = facts("see [[Some  Page|alias]] and [[Other#Section]] and [[]] and [[broken\n]]");
         assert_eq!(f.links, ["other", "some page"]);
+    }
+
+    #[test]
+    fn links_are_found_where_they_are_in_bytes_with_their_names_and_whether_bare() {
+        let text = "Café [[Boiler]] `[[Pump]]` [[House|home]] [[Garden#beds]]";
+        let found = links_at(text);
+        let read: Vec<(&str, &str, bool)> = found
+            .iter()
+            .map(|l| (&text[l.at.clone()], l.name.as_str(), l.bare))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("[[Boiler]]", "boiler", true),
+                ("[[House|home]]", "house", false),
+                ("[[Garden#beds]]", "garden", false),
+            ]
+        );
     }
 
     #[test]

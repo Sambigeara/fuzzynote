@@ -340,10 +340,10 @@ pub enum Effect {
 /// what the caret is in: the line it changed, at the end, or after a word taken from what was
 /// offered, wherever that was in the line or the head; a head the cursor landed on, one the
 /// session changed under it, or one whose body opened or closed, at the end of the head, before
-/// the path's labels where they end it and the body is closed, or in a new note with only its
-/// labels where they leave room. Typing never moves it, so where this says nothing a face keeps
-/// its caret where it was, as far as the text still reaches. An open body's caret is its editor's,
-/// so a body that stays open is not said.
+/// what its row hides from the end of it (see [`Row::shown`]) and the body is closed, or in a new
+/// note with only its labels where they leave room. Typing never moves it, so where this says
+/// nothing a face keeps its caret where it was, as far as the text still reaches. An open body's
+/// caret is its editor's, so a body that stays open is not said.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Caret {
     pub line: Option<usize>,
@@ -388,9 +388,10 @@ pub struct Row {
     pub id: String,
     pub head: String,
     /// The head as the row shows it when the cursor is not on it, where that differs from the
-    /// head: in a place, with the path's labels taken off its end, when they end it. None when it
-    /// reads as it is. In the terminal the row under the cursor shows its text as it is, whatever
-    /// this says; the page's reads without them until its caret goes into them.
+    /// head: a prefix of it, with what ends it and is said elsewhere taken off, the path's labels
+    /// in a place and the brackets of the note's links. None when it reads as it is. In the
+    /// terminal the row under the cursor shows its text as it is, whatever this says; the page's
+    /// reads without what this leaves off until its caret goes into it.
     pub shown: Option<String>,
     /// Whether the note is a task, and if it is, whether its box is ticked. A task's head starts
     /// with its box, `[ ]` or `[x]`, so a face that draws the box takes the head's first three

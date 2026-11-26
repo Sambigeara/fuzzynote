@@ -135,46 +135,12 @@ fn is_label(word: &text::Labelled, label: &Label) -> bool {
     }
 }
 
-/// A head with what ends it taken off, in any order and interleaved, while it is said already:
-/// a label `said` says is, in any case but only as a whole word, and a `[[name]]` that starts a
-/// word and that `linked` says names a note the note links to. The box at the start stays, since
-/// it says what the row is; and a head of nothing else, or the box and nothing else, shows as it
-/// is, since a row of nothing says less than a row of its label, as does a heading mark with
-/// nothing after it. None when nothing is taken off.
-fn head_without(
-    head: &str,
-    said: impl Fn(&text::Labelled) -> bool,
-    linked: impl Fn(&str) -> bool,
-) -> Option<String> {
-    let mut groups = None;
-    let mut rest = head.trim_end();
-    loop {
-        let word = rest
-            .char_indices()
-            .rfind(|(_, c)| c.is_whitespace())
-            .map_or(0, |(at, c)| at + c.len_utf8());
-        if text::label_word(&rest[word..]).is_some_and(|w| said(&w)) {
-            rest = rest[..word].trim_end();
-            continue;
-        }
-        // Only a head that brackets end pays for reading where its links are.
-        if !rest.ends_with("]]") {
-            break;
-        }
-        let ends = groups
-            .get_or_insert_with(|| text::links_at(head))
-            .iter()
-            .find(|(at, name)| {
-                at.end == rest.len()
-                    && (at.start == 0 || rest[..at.start].ends_with(char::is_whitespace))
-                    && linked(name)
-            })
-            .map(|(at, _)| at.start);
-        match ends {
-            Some(start) => rest = rest[..start].trim_end(),
-            None => break,
-        }
-    }
+/// A head as it shows with what ends it taken off, leaving `rest`, by the rules of
+/// [`Session::head_end`]: the box at the start stays, since it says what the row is; and a head
+/// of nothing else, or the box and nothing else, shows as it is, since a row of nothing says less
+/// than a row of its label, as does a heading mark with nothing after it. None when nothing is
+/// taken off.
+fn head_shown(head: &str, rest: &str) -> Option<String> {
     if rest.len() == head.trim_end().len() {
         return None;
     }
@@ -424,14 +390,56 @@ impl Session {
     /// A head as a row that is not under the cursor shows it here, if that differs from the
     /// head, for a note with these links: with the path's labels taken off its end, which the
     /// path says, and the brackets of its links, which its arrow says or the path or the tree
-    /// where the arrow leaves a link out, by [`head_without`].
+    /// where the arrow leaves a link out, by [`Session::head_end`] and [`head_shown`].
     pub(super) fn shown(&self, head: &str, links: &[String]) -> Option<String> {
         let labels = self.path_labels().map(|(label, _)| label);
-        head_without(
+        let rest = self.head_end(
             head,
             |word| labels.clone().any(|l| is_label(word, l)),
-            |name| self.engine.brackets_name(name, links),
-        )
+            links,
+        );
+        head_shown(head, rest)
+    }
+
+    /// What is left of a head of a note with these links once what ends it is taken off, in any
+    /// order and interleaved, while it is said already: a label `said` says is, in any case but
+    /// only as a whole word, and a `[[name]]` that starts a word, holds nothing but the name, and
+    /// names a note the note links to, by [`Engine::brackets_name`]. An alias or a section is
+    /// words the arrow would not say.
+    ///
+    /// [`Engine::brackets_name`]: crate::engine::Engine::brackets_name
+    fn head_end<'h>(
+        &self,
+        head: &'h str,
+        mut said: impl FnMut(&text::Labelled) -> bool,
+        links: &[String],
+    ) -> &'h str {
+        let mut found = None;
+        let mut rest = head;
+        loop {
+            rest = text::without_end(rest, |word| {
+                text::label_word(word).is_some_and(|w| said(&w))
+            });
+            // Only a head of a note with links that brackets end pays for reading them.
+            if links.is_empty() || !rest.ends_with("]]") {
+                return rest;
+            }
+            let start = found
+                .get_or_insert_with(|| text::links_at(head))
+                .iter()
+                .find(|link| {
+                    link.at.end == rest.len()
+                        && link.bare
+                        && (link.at.start == 0
+                            || rest[..link.at.start].ends_with(char::is_whitespace))
+                        && self.engine.brackets_name(&link.name, links)
+                })
+                .map(|link| link.at.start);
+            match start {
+                Some(start) => rest = &rest[..start],
+                None => return rest,
+            }
+        }
     }
 
     /// A note's head as a row here reads it, which is how anything here names a note: its
@@ -443,26 +451,27 @@ impl Session {
     }
 
     /// The head of a note a row links to as the row's arrow reads it: as a row here reads it,
-    /// and without the labels that end the row's own head too, since the row says them.
-    pub(super) fn arrow(&self, own: &str, target: &Record) -> String {
+    /// and without the labels that end the row's own head too, since the row says them, the
+    /// brackets of its own links among them.
+    pub(super) fn arrow(&self, own: &str, own_links: &[String], target: &Record) -> String {
         // The labels that end the row's own head, gathered as they are taken off it: what is
         // left of the head is not wanted, only what was taken.
         let mut ends = Vec::new();
-        text::without_end(own, |word| match text::label_word(word) {
-            Some(label) => {
-                ends.push(label);
+        self.head_end(
+            own,
+            |label| {
+                ends.push(label.clone());
                 true
-            }
-            None => false,
-        });
+            },
+            own_links,
+        );
         let path: Vec<&Label> = self.path_labels().map(|(label, _)| label).collect();
         let head = target.head();
-        head_without(
-            head,
-            |word| ends.contains(word) || path.iter().any(|&label| is_label(word, label)),
-            |name| self.engine.brackets_name(name, &target.links),
-        )
-        .unwrap_or_else(|| head.to_owned())
+        let said = |word: &text::Labelled| {
+            ends.contains(word) || path.iter().any(|&label| is_label(word, label))
+        };
+        head_shown(head, self.head_end(head, said, &target.links))
+            .unwrap_or_else(|| head.to_owned())
     }
 
     /// Goes back to where a face kept you: each step from the top, as going in from the line
@@ -737,7 +746,7 @@ impl Session {
                 .any(|(fact, how)| &fact.id == target && *how != Some(Linked::FromHere))
         })?;
         let above = self.notes.get(above)?;
-        Some(text::fit(&self.arrow(note.head(), above), 40))
+        Some(text::fit(&self.arrow(note.head(), &note.links, above), 40))
     }
 
     /// The labels the place narrows by, as the index holds them, the open box as every task if

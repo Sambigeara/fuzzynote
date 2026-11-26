@@ -859,22 +859,23 @@ body, since the path already says them: inside `#house`, `Order oil #house` read
 are every label on the path, which a note written there inherits; they come off in any order and any
 case, but only as whole words, `#House` for `#house` and not `#house,`; a box before the last note
 is not among them, since it is not inherited. Brackets come off the end with the labels, before or
-after them, where they start a word and name by either tier a note the note links to, which are
-exactly the brackets whose taking out drops the link: `Call the plumber [[Boiler]]` reads `Call the
-plumber → Boiler`, the arrow saying it, or the path or the tree where the arrow leaves the link out.
-Brackets that name nothing it links to show, so that a link that did not take is seen, and brackets
-inside a head are words of it. The box at the start stays; a head that would be left with nothing,
-or only its box, shows whole. The row under the cursor shows its text as it is in the terminal, and
-on the page reads without them until the caret goes into them; in both the caret lands before them,
-and what is typed there goes before them (see "Writing in a row" under Browser). A label only typed
-on the line hides nothing. The engine says the head each row shows, so neither face carries the
-rule. An arrow, a reason's `about` and a status read a note's head the same way, so under Boiler
-overhaul in `#house` a task under another reads `→ [ ] Bleed the radiators`; an arrow and a reason's
-`about` both leave off too the labels that end their row's own head, since the row says them, so at
-the top `[ ] Buy a radiator key #house` reads `→ [ ] Bleed the radiators`. A head is named without
-the labels that end it too, in a second tier: only when no note's whole head is what was typed, and
-inside a place only for a note that carries the path's labels, both for the list and for Tab, so
-that typing what a row reads is typing its name.
+after them, where they start a word, hold only a name, with no alias or section, and name by either
+tier a note the note links to, by the test saving makes when it drops a link whose brackets were
+taken out: `Call the plumber [[Boiler]]` reads `Call the plumber → Boiler`, the arrow saying it, or
+the path or the tree where the arrow leaves the link out. Brackets that name nothing it links to
+show, so that a link that did not take is seen, and brackets inside a head are words of it. The box
+at the start stays; a head that would be left with nothing, or only its box, shows whole. The row
+under the cursor shows its text as it is in the terminal, and on the page reads without what it
+hides until the caret goes into that; in both the caret lands before it, and what is typed there
+goes before it (see "Writing in a row" under Browser). A label only typed on the line hides nothing.
+The engine says the head each row shows, so neither face carries the rule. An arrow, a reason's
+`about` and a status read a note's head the same way, so under Boiler overhaul in `#house` a task
+under another reads `→ [ ] Bleed the radiators`; an arrow and a reason's `about` both leave off too
+the labels that end their row's own head, since the row says them, so at the top `[ ] Buy a radiator
+key #house` reads `→ [ ] Bleed the radiators`. A head is named without the labels that end it too,
+in a second tier: only when no note's whole head is what was typed, and inside a place only for a
+note that carries the path's labels, both for the list and for Tab, so that typing what a row reads
+is typing its name.
 
 The place is the last note on the path, if there is one, together with every label gone into after
 it. Labels before the note are written on what is written there but narrow nothing, so
@@ -4778,20 +4779,20 @@ the app now does is described above; an entry repeats it only where the reason n
   arrow leaves it out. The brackets stay in the text, so deleting them drops the link as before.
   What is hidden is a `[[name]]` that starts a word at the end of the head, among the place's labels
   in any order, and names by either tier a note the note links to: the test saving makes when it
-  drops a link whose brackets were taken out, so the row hides only what deleting would undo.
-  Brackets that name nothing it links to, a name that matched no note or a target since renamed,
-  show, as the sign that a link did not take, and a row whose target is renamed elsewhere is drawn
-  again with them. The one reading names the note wherever its row's reading does: on the path, in
-  an arrow or a reason's `about` onto it, in a status, and at the caret's home, which lands before
-  the brackets so that what is typed goes before them. Weighed: brackets that vanish from the text
-  on save, which lose a word where the name is used mid-sentence and leave the link chord the only
-  way to unlink; hiding brackets inside a head too, which leaves a sentence with a hole in it, `Ask
-  about today`; and leaving rows as they were. What it costs: the second naming tier does not
-  follow, since a head is named without its box and the labels that end it and not without its
-  brackets, so at the top typing `call the plumber` names no note and Tab goes nowhere, and `[[call`
-  does not offer it, a head holding brackets being a name brackets cannot hold: the row reads words
-  that do not name it. Brackets whose name the body says again in brackets are hidden too, though
-  deleting them alone keeps the link.
+  drops a link whose brackets were taken out, so that deleting what the row hides drops the link
+  unless the text names it again in brackets elsewhere. A group with an alias or a section stays,
+  since the arrow would not say its other words. Brackets that name nothing it links to, a name that
+  matched no note or a target since renamed, show, as the sign that a link did not take, and a row
+  whose target is renamed elsewhere is drawn again with them. The one reading names the note
+  wherever its row's reading does: on the path as it reads when you go in, in an arrow or a reason's
+  `about` onto it, in a status, and at the caret's home, which lands before the brackets so that
+  what is typed goes before them. Weighed: brackets that vanish from the text on save, which lose a
+  word where the name is used mid-sentence and leave the link chord the only way to unlink; hiding
+  brackets inside a head too, which leaves a sentence with a hole in it, `Ask about today`; and
+  leaving rows as they were. What it costs: the second naming tier does not follow, since a head is
+  named without its box and the labels that end it and not without its brackets, so at the top
+  typing `call the plumber` names no note and Tab goes nowhere, and `[[call` does not offer it, a
+  head holding brackets being a name brackets cannot hold: the row reads words that do not name it.
 
 ## Open questions
 - One CRDT document per note or one per space? Per note makes sharing a note trivial; per space is

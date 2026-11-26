@@ -1,5 +1,5 @@
-//! A row in a place shows its head without the path's labels at its end, from before the last
-//! note on the path and after it.
+//! A row shows its head without what ends it and is said elsewhere: in a place the path's labels,
+//! from before the last note on the path and after it, and anywhere the brackets of its links.
 
 use super::*;
 
@@ -506,4 +506,125 @@ fn brackets_that_stop_naming_their_link_show_again() {
     let plumber = s.rows.iter().find(|r| r.id == "plumber").unwrap();
     assert_eq!(plumber.shown, None);
     assert_eq!(plumber.links, ["Heater"]);
+
+    // Named so again, they hide again.
+    s.absorb([theirs("boiler", "Boiler", 6_000)]);
+    let plumber = s.rows.iter().find(|r| r.id == "plumber").unwrap();
+    assert_eq!(plumber.shown.as_deref(), Some("Call the plumber"));
+    assert_eq!(plumber.links, ["Boiler"]);
+}
+
+#[test]
+fn brackets_after_a_letter_of_more_than_one_byte_are_hidden_where_they_are() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    put(&mut s, "cafe", "Café [[Boiler]]", &["boiler"], 2_000);
+    put(&mut s, "space", "Ring\u{a0}[[Boiler]]", &["boiler"], 3_000);
+    assert_eq!(shown(&s, "Café [[Boiler]]"), Some("Café"));
+    assert_eq!(shown(&s, "Ring\u{a0}[[Boiler]]"), Some("Ring"));
+}
+
+#[test]
+fn hidden_brackets_are_those_whose_taking_out_drops_the_link_unless_the_text_names_it_again() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    add(&mut s, "Call the plumber [[Boiler]]");
+    edited(&mut s, "Call the plumber");
+    s.act(Action::Select(None));
+    let id = s
+        .rows
+        .iter()
+        .find(|r| r.head == "Call the plumber")
+        .unwrap()
+        .id
+        .clone();
+    assert!(
+        s.notes.get(&id).unwrap().links.is_empty(),
+        "taken out, the link goes"
+    );
+
+    // Named twice, the last pair is hidden, and taking out only that pair keeps the link.
+    add(&mut s, "Ask [[Boiler]] now [[Boiler]]");
+    s.act(Action::Select(None));
+    assert_eq!(
+        shown(&s, "Ask [[Boiler]] now [[Boiler]]"),
+        Some("Ask [[Boiler]] now")
+    );
+    select(&mut s, "Ask [[Boiler]] now [[Boiler]]");
+    edited(&mut s, "Ask [[Boiler]] now");
+    s.act(Action::Select(None));
+    let id = s
+        .rows
+        .iter()
+        .find(|r| r.head == "Ask [[Boiler]] now")
+        .unwrap()
+        .id
+        .clone();
+    assert_eq!(s.notes.get(&id).unwrap().links, ["boiler"]);
+}
+
+#[test]
+fn brackets_with_an_alias_or_a_section_or_in_code_are_shown() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    put(
+        &mut s,
+        "alias",
+        "Call about [[Boiler|the boiler]]",
+        &["boiler"],
+        2_000,
+    );
+    put(
+        &mut s,
+        "section",
+        "Order [[Boiler#parts]]",
+        &["boiler"],
+        3_000,
+    );
+    put(
+        &mut s,
+        "code",
+        "Call the plumber `[[Boiler]]` #house",
+        &["boiler"],
+        4_000,
+    );
+    assert_eq!(shown(&s, "Call about [[Boiler|the boiler]]"), None);
+    assert_eq!(shown(&s, "Order [[Boiler#parts]]"), None);
+    go_to(&mut s, "#house");
+    assert_eq!(
+        shown(&s, "Call the plumber `[[Boiler]]` #house"),
+        Some("Call the plumber `[[Boiler]]`")
+    );
+}
+
+#[test]
+fn an_arrow_leaves_off_the_labels_that_end_its_rows_head_on_either_side_of_its_brackets() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    put(
+        &mut s,
+        "bleed",
+        "[ ] Bleed the radiators #house",
+        &[],
+        2_000,
+    );
+    put(
+        &mut s,
+        "before",
+        "Buy a key #house [[Boiler]]",
+        &["boiler", "bleed"],
+        3_000,
+    );
+    put(
+        &mut s,
+        "after",
+        "Buy a spanner [[Boiler]] #house",
+        &["boiler", "bleed"],
+        4_000,
+    );
+    type_in(&mut s, "buy");
+    for id in ["before", "after"] {
+        let row = s.rows.iter().find(|r| r.id == id).unwrap();
+        assert_eq!(row.links, ["Boiler", "[ ] Bleed the radiators"], "{id}");
+    }
 }

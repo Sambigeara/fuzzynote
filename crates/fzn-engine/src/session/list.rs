@@ -451,7 +451,7 @@ impl Session {
             .iter()
             .filter(|&id| Some(id) != around && Some(id.as_str()) != under)
             .filter_map(|id| self.notes.get(id))
-            .map(|target| self.arrow(record.head(), target))
+            .map(|target| self.arrow(record.head(), &record.links, target))
             .collect()
     }
 
@@ -524,7 +524,7 @@ impl Session {
                     // A note it was found about is named as the row's arrow reads it.
                     let text = r.read(|id| {
                         let note = self.notes.get(id)?;
-                        Some(self.arrow(hit.note.head(), note))
+                        Some(self.arrow(hit.note.head(), &hit.note.links, note))
                     });
                     match r.scorer {
                         // A name is a fact and reads as one, with no scorer to credit.

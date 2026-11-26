@@ -857,7 +857,7 @@ const headOf = (text) => {
 const hiddenOf = (row) =>
   row?.shown != null && row.head.startsWith(row.shown) ? row.head.slice(row.shown.length) : '';
 
-// The path's labels an open body's head reads without: those its row does, or in a new note with
+// What an open body's head reads without: what its row does, or in a new note with
 // nothing in it but what it opened with, which its row shows whole, all after where the caret
 // belongs, so that it opens as an empty title to write.
 const bodyHiddenOf = (field, row) =>
@@ -1170,8 +1170,9 @@ function fill(li, row, selected) {
   const field = selected ? view.field : null;
   const main = el('div', 'main');
   if (view.scores_shown && row.score != null) main.append(el('span', 'score', row.score.toFixed(2)));
-  // Off the cursor a row reads as the engine shows it, without the path's labels at its end. On
-  // it the head is the editor's, held in a frame of its own, which reads it the same way.
+  // Off the cursor a row reads as the engine shows it, without the path's labels and its links'
+  // brackets at its end. On it the head is the editor's, held in a frame of its own, which reads it
+  // the same way.
   if (field && !field.whole) {
     const edit = el('div', 'edit');
     edit.append(editor.dom);
@@ -1470,7 +1471,7 @@ function paintRows() {
 
   // The editor holds what the field says. Landing on a row, and a body opening or closing, make
   // its state afresh, with the caret where the engine put it, which is the end of the head as its
-  // row reads, before the path's labels where they end it, so that Down in a body goes to the
+  // row reads, before what the row hides from its end, so that Down in a body goes to the
   // second line, and in a new row with only the labels it opened with is after a task's box and
   // before the rest; a row landed on reads from its start, whatever the row before was scrolled
   // to. Otherwise it is told the text only when the engine's differs from it, put back, a date word
@@ -1798,7 +1799,7 @@ function paintPane() {
 }
 
 // The head as its row reads it, as it is typed: its box drawn while it begins with one, as the
-// engine reads a box, and the path's labels left off while they end it.
+// engine reads a box, and what its row hides from its end left off while that still ends it.
 function paintPaneHead() {
   const field = view.field;
   const scroll = editor.scrollDOM;
