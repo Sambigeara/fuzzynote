@@ -851,9 +851,9 @@ const headOf = (text) => {
   return at < 0 ? text : text.slice(0, at);
 };
 
-// The path's labels a row reads without, as the engine says: what its head says past what it
-// shows. The head of the row under the cursor reads without them too, until the caret goes into
-// them (see the editor's openHead).
+// The path's labels and its links' brackets a row reads without, as the engine says: what its head
+// says past what it shows. The head of the row under the cursor reads without them too, until the
+// caret goes into them (see the editor's openHead).
 const hiddenOf = (row) =>
   row?.shown != null && row.head.startsWith(row.shown) ? row.head.slice(row.shown.length) : '';
 

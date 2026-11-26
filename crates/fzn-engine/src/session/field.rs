@@ -676,15 +676,21 @@ impl Session {
 
     /// Where the session puts the caret in the head of the note being written: in a new note
     /// with nothing in it but its labels, where the writer's text goes, and otherwise at the end
-    /// of the head as its row reads, before the path's labels where they end it, so that what is
-    /// typed there goes before them, in the terminal as on the page, and in an open body, whose
-    /// head reads without them as its row does.
+    /// of the head as its row reads, before the path's labels and its links' brackets where they
+    /// end it, so that what is typed there goes before them, in the terminal as on the page, and
+    /// in an open body, whose head reads without them as its row does. A note not saved yet
+    /// links to nothing.
     pub(super) fn home(&self, field: &Writing) -> usize {
         if field.blank() {
             return field.start();
         }
         let head = field.head();
-        self.shown(head).as_deref().unwrap_or(head).chars().count()
+        let links = self.notes.get(&field.id).map_or(&[][..], |r| &r.links);
+        self.shown(head, links)
+            .as_deref()
+            .unwrap_or(head)
+            .chars()
+            .count()
     }
 
     /// Keeps the field with the cursor: wherever the cursor has landed, the note under it is the
@@ -1008,7 +1014,7 @@ impl Session {
             .and_then(|r| unsaid(r.under.as_deref(), r.level));
         let (head, shown, links) = (
             record.head().to_owned(),
-            self.shown(record.head()),
+            self.shown(record.head(), &record.links),
             self.link_heads_besides(record, under),
         );
         let task = text::task(&record.text);

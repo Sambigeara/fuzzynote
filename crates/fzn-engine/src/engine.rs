@@ -691,21 +691,37 @@ impl Engine {
     fn named_by(&self, text: &str, tiered: bool) -> Vec<String> {
         let mut named = Vec::new();
         for name in text::facts(text).links {
-            let whole = self.index.docs_with(&Label::Head(name.clone()));
-            let called = if tiered && !whole.is_empty() {
-                &[][..]
-            } else {
-                self.index.docs_with(&Label::Bare(name))
-            };
-            for &d in whole.iter().chain(called) {
-                if let Some(doc) = self.docs[d as usize].as_ref()
-                    && !named.contains(&doc.note.id)
-                {
-                    named.push(doc.note.id.clone());
+            for id in self.bracketed(&name, tiered) {
+                if !named.iter().any(|n| n == id) {
+                    named.push(id.to_owned());
                 }
             }
         }
         named
+    }
+
+    /// The notes one name in brackets names, by the tiers `named_by` reads them by.
+    fn bracketed(&self, name: &str, tiered: bool) -> impl Iterator<Item = &str> {
+        let whole = self.index.docs_with(&Label::Head(name.to_owned()));
+        let called = if tiered && !whole.is_empty() {
+            &[][..]
+        } else {
+            self.index.docs_with(&Label::Bare(name.to_owned()))
+        };
+        whole
+            .iter()
+            .chain(called)
+            .filter_map(|&d| Some(self.docs[d as usize].as_ref()?.note.id.as_str()))
+    }
+
+    /// Whether brackets around a name, as [`text::facts`] reads it, name one of these notes by
+    /// either tier: whether taking them out of a text that links to it would drop the link, by
+    /// the test [`Engine::links_on_save`] makes.
+    pub(crate) fn brackets_name(&self, name: &str, ids: &[String]) -> bool {
+        !ids.is_empty()
+            && self
+                .bracketed(name, false)
+                .any(|id| ids.iter().any(|l| l == id))
     }
 
     /// The links a note holds once its text is saved. Every note the new text names in brackets

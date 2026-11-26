@@ -108,7 +108,7 @@ impl Session {
         Row {
             id: r.id.clone(),
             head: r.head().to_owned(),
-            shown: self.shown(r.head()),
+            shown: self.shown(r.head(), &r.links),
             task: text::task(&r.text),
             archived: r.archived,
             has_body,
@@ -451,14 +451,15 @@ impl Session {
             .iter()
             .filter(|&id| Some(id) != around && Some(id.as_str()) != under)
             .filter_map(|id| self.notes.get(id))
-            .map(|target| self.arrow(record.head(), target.head()))
+            .map(|target| self.arrow(record.head(), target))
             .collect()
     }
 
     /// Draws again the arrows of the listed notes that link to this one, as it now reads, so
-    /// that no arrow names a note as it was before a change, or one that has gone.
+    /// that no arrow names a note as it was before a change, or one that has gone, and their
+    /// heads, whose brackets are hidden only while they still name it.
     pub(super) fn redraw_arrows(&mut self, id: &str) {
-        let redrawn: Vec<(usize, Vec<String>)> = self
+        let redrawn: Vec<_> = self
             .rows
             .iter()
             .enumerate()
@@ -466,10 +467,14 @@ impl Session {
                 let record = self.notes.get(&row.id)?;
                 let links_it = record.links.iter().any(|l| l == id);
                 let under = unsaid(row.under.as_deref(), row.level);
-                links_it.then(|| (at, self.link_heads_besides(record, under)))
+                links_it.then(|| {
+                    let shown = self.shown(&row.head, &record.links);
+                    (at, shown, self.link_heads_besides(record, under))
+                })
             })
             .collect();
-        for (at, links) in redrawn {
+        for (at, shown, links) in redrawn {
+            self.rows[at].shown = shown;
             self.rows[at].links = links;
         }
     }
@@ -506,7 +511,7 @@ impl Session {
         Row {
             id: hit.note.id.clone(),
             head: hit.note.head().to_owned(),
-            shown: self.shown(hit.note.head()),
+            shown: self.shown(hit.note.head(), &hit.note.links),
             task: text::task(&hit.note.text),
             archived: hit.note.archived,
             has_body,
@@ -519,7 +524,7 @@ impl Session {
                     // A note it was found about is named as the row's arrow reads it.
                     let text = r.read(|id| {
                         let note = self.notes.get(id)?;
-                        Some(self.arrow(hit.note.head(), note.head()))
+                        Some(self.arrow(hit.note.head(), note))
                     });
                     match r.scorer {
                         // A name is a fact and reads as one, with no scorer to credit.

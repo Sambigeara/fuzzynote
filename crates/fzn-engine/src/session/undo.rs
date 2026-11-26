@@ -183,7 +183,7 @@ impl Session {
             return;
         };
         self.restore(&change, true);
-        let head = self.row_head(change[0].1.head());
+        let head = self.row_head(&change[0].1);
         self.status = format!("undid: {}", text::fit(&head, 40));
         self.redo.push(change);
     }
@@ -194,7 +194,7 @@ impl Session {
             return;
         };
         self.restore(&change, false);
-        let head = self.row_head(change[0].1.head());
+        let head = self.row_head(&change[0].1);
         self.status = format!("redid: {}", text::fit(&head, 40));
         self.undo.push(change);
     }

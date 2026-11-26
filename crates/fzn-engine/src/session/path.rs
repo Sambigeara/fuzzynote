@@ -135,25 +135,46 @@ fn is_label(word: &text::Labelled, label: &Label) -> bool {
     }
 }
 
-/// A head as a row that is not under the cursor shows it on a path whose labels are these:
-/// with them taken off its end, in any order and any case, when they end it, whether the note
-/// has a body or not. The path already says them. The box at the start stays, since it says
-/// what the row is; and a head of nothing but the labels, or the box and the labels, shows as it
+/// A head with what ends it taken off, in any order and interleaved, while it is said already:
+/// a label `said` says is, in any case but only as a whole word, and a `[[name]]` that starts a
+/// word and that `linked` says names a note the note links to. The box at the start stays, since
+/// it says what the row is; and a head of nothing else, or the box and nothing else, shows as it
 /// is, since a row of nothing says less than a row of its label, as does a heading mark with
 /// nothing after it. None when nothing is taken off.
-pub(super) fn head_shown<'a>(
+fn head_without(
     head: &str,
-    labels: impl Iterator<Item = &'a Label> + Clone,
+    said: impl Fn(&text::Labelled) -> bool,
+    linked: impl Fn(&str) -> bool,
 ) -> Option<String> {
-    head_without(head, |word| labels.clone().any(|l| is_label(word, l)))
-}
-
-/// A head with the labels that end it taken off while `said` says each is said already, by the
-/// rules of [`head_shown`].
-fn head_without(head: &str, said: impl Fn(&text::Labelled) -> bool) -> Option<String> {
-    let rest = text::without_end(head, |word| {
-        text::label_word(word).is_some_and(|w| said(&w))
-    });
+    let mut groups = None;
+    let mut rest = head.trim_end();
+    loop {
+        let word = rest
+            .char_indices()
+            .rfind(|(_, c)| c.is_whitespace())
+            .map_or(0, |(at, c)| at + c.len_utf8());
+        if text::label_word(&rest[word..]).is_some_and(|w| said(&w)) {
+            rest = rest[..word].trim_end();
+            continue;
+        }
+        // Only a head that brackets end pays for reading where its links are.
+        if !rest.ends_with("]]") {
+            break;
+        }
+        let ends = groups
+            .get_or_insert_with(|| text::links_at(head))
+            .iter()
+            .find(|(at, name)| {
+                at.end == rest.len()
+                    && (at.start == 0 || rest[..at.start].ends_with(char::is_whitespace))
+                    && linked(name)
+            })
+            .map(|(at, _)| at.start);
+        match ends {
+            Some(start) => rest = rest[..start].trim_end(),
+            None => break,
+        }
+    }
     if rest.len() == head.trim_end().len() {
         return None;
     }
@@ -401,20 +422,29 @@ impl Session {
     }
 
     /// A head as a row that is not under the cursor shows it here, if that differs from the
-    /// head: with the path's labels taken off its end, by [`head_shown`].
-    pub(super) fn shown(&self, head: &str) -> Option<String> {
-        head_shown(head, self.path_labels().map(|(label, _)| label))
+    /// head, for a note with these links: with the path's labels taken off its end, which the
+    /// path says, and the brackets of its links, which its arrow says or the path or the tree
+    /// where the arrow leaves a link out, by [`head_without`].
+    pub(super) fn shown(&self, head: &str, links: &[String]) -> Option<String> {
+        let labels = self.path_labels().map(|(label, _)| label);
+        head_without(
+            head,
+            |word| labels.clone().any(|l| is_label(word, l)),
+            |name| self.engine.brackets_name(name, links),
+        )
     }
 
-    /// A head as a row here reads it, which is how anything here names a note: its arrow, a
-    /// reason, a status.
-    pub(super) fn row_head(&self, head: &str) -> String {
-        self.shown(head).unwrap_or_else(|| head.to_owned())
+    /// A note's head as a row here reads it, which is how anything here names a note: its
+    /// arrow, a reason, a status.
+    pub(super) fn row_head(&self, record: &Record) -> String {
+        let head = record.head();
+        self.shown(head, &record.links)
+            .unwrap_or_else(|| head.to_owned())
     }
 
     /// The head of a note a row links to as the row's arrow reads it: as a row here reads it,
     /// and without the labels that end the row's own head too, since the row says them.
-    pub(super) fn arrow(&self, own: &str, target: &str) -> String {
+    pub(super) fn arrow(&self, own: &str, target: &Record) -> String {
         // The labels that end the row's own head, gathered as they are taken off it: what is
         // left of the head is not wanted, only what was taken.
         let mut ends = Vec::new();
@@ -426,10 +456,13 @@ impl Session {
             None => false,
         });
         let path: Vec<&Label> = self.path_labels().map(|(label, _)| label).collect();
-        head_without(target, |word| {
-            ends.contains(word) || path.iter().any(|&label| is_label(word, label))
-        })
-        .unwrap_or_else(|| target.to_owned())
+        let head = target.head();
+        head_without(
+            head,
+            |word| ends.contains(word) || path.iter().any(|&label| is_label(word, label)),
+            |name| self.engine.brackets_name(name, &target.links),
+        )
+        .unwrap_or_else(|| head.to_owned())
     }
 
     /// Goes back to where a face kept you: each step from the top, as going in from the line
@@ -473,12 +506,14 @@ impl Session {
     }
 
     /// What the path calls a note gone into from here: its head as its row reads where it was
-    /// gone into from, its heading mark and the path's labels at its end taken off.
+    /// gone into from, its heading mark taken off.
     pub(super) fn step_name(&self, id: &str) -> Option<String> {
         let record = self.notes.get(id)?;
         let head = unmarked(record.head());
-        let labels = self.path_labels().map(|(label, _)| label);
-        Some(head_shown(head, labels).unwrap_or_else(|| head.to_owned()))
+        Some(
+            self.shown(head, &record.links)
+                .unwrap_or_else(|| head.to_owned()),
+        )
     }
 
     /// The note being looked around: the last note on the path, if there is one. It is the
@@ -614,13 +649,13 @@ impl Session {
             self.status = "a note does not link to itself".into();
             return;
         }
-        let head = text::fit(&self.row_head(&row.head), 40);
         let (Some(note), Some(place)) = (
             self.notes.get(&id).cloned(),
             self.notes.get(&around).cloned(),
         ) else {
             return;
         };
+        let head = text::fit(&self.row_head(&note), 40);
         let without = |links: &[String], gone: &str| -> Vec<String> {
             links.iter().filter(|l| *l != gone).cloned().collect()
         };
@@ -702,7 +737,7 @@ impl Session {
                 .any(|(fact, how)| &fact.id == target && *how != Some(Linked::FromHere))
         })?;
         let above = self.notes.get(above)?;
-        Some(text::fit(&self.arrow(note.head(), above.head()), 40))
+        Some(text::fit(&self.arrow(note.head(), above), 40))
     }
 
     /// The labels the place narrows by, as the index holds them, the open box as every task if

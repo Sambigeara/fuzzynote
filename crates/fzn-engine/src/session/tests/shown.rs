@@ -340,3 +340,170 @@ fn a_whole_head_that_does_not_hold_the_line_does_not_keep_the_name_either() {
     s.act(Action::GoIn);
     assert_eq!(path(&s), ["[ ] Order oil #house"]);
 }
+
+#[test]
+fn a_row_hides_the_brackets_of_a_link_that_end_its_head_at_the_top_and_in_a_place() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    add(&mut s, "Call the plumber [[Boiler]]");
+    s.act(Action::Select(None));
+    assert_eq!(
+        shown(&s, "Call the plumber [[Boiler]]"),
+        Some("Call the plumber")
+    );
+    type_in(&mut s, "plumber");
+    let plumber = s.rows.iter().find(|r| r.head.starts_with("Call")).unwrap();
+    assert_eq!(plumber.shown.as_deref(), Some("Call the plumber"));
+    assert_eq!(plumber.links, ["Boiler"], "the arrow says it");
+    clear(&mut s);
+
+    // In a place they come off with its labels, in either order.
+    put(
+        &mut s,
+        "oil",
+        "Order oil [[Boiler]] #house",
+        &["boiler"],
+        2_000,
+    );
+    put(
+        &mut s,
+        "flue",
+        "Check the flue #house [[boiler]]",
+        &["boiler"],
+        3_000,
+    );
+    go_to(&mut s, "#house");
+    assert_eq!(shown(&s, "Order oil [[Boiler]] #house"), Some("Order oil"));
+    assert_eq!(
+        shown(&s, "Check the flue #house [[boiler]]"),
+        Some("Check the flue")
+    );
+
+    // Inside the note it links to, the tree says it.
+    s.act(Action::Back);
+    clear(&mut s);
+    go_to(&mut s, "boiler");
+    assert_eq!(
+        shown(&s, "Call the plumber [[Boiler]]"),
+        Some("Call the plumber")
+    );
+}
+
+#[test]
+fn brackets_that_name_no_linked_note_or_sit_mid_head_are_shown() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    put(&mut s, "nobody", "Ring [[Nobody]]", &["boiler"], 2_000);
+    put(&mut s, "unlinked", "Ring about the [[Boiler]]", &[], 3_000);
+    put(
+        &mut s,
+        "middle",
+        "Ask about [[Boiler]] today",
+        &["boiler"],
+        4_000,
+    );
+    put(&mut s, "joined", "Ask about:[[Boiler]]", &["boiler"], 5_000);
+    assert_eq!(shown(&s, "Ring [[Nobody]]"), None);
+    assert_eq!(shown(&s, "Ring about the [[Boiler]]"), None);
+    assert_eq!(shown(&s, "Ask about [[Boiler]] today"), None);
+    assert_eq!(
+        shown(&s, "Ask about:[[Boiler]]"),
+        None,
+        "only as a whole word"
+    );
+}
+
+#[test]
+fn brackets_naming_a_link_by_its_head_without_its_box_and_labels_are_hidden_too() {
+    let mut s = session();
+    put(
+        &mut s,
+        "bleed",
+        "[ ] Bleed the radiators #house",
+        &[],
+        1_000,
+    );
+    put(
+        &mut s,
+        "key",
+        "Buy a radiator key [[Bleed the radiators]]",
+        &["bleed"],
+        2_000,
+    );
+    assert_eq!(
+        shown(&s, "Buy a radiator key [[Bleed the radiators]]"),
+        Some("Buy a radiator key")
+    );
+}
+
+#[test]
+fn a_head_of_only_linked_brackets_shows_as_it_is() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    put(&mut s, "bare", "[[Boiler]]", &["boiler"], 2_000);
+    put(&mut s, "boxed", "[ ] [[Boiler]]", &["boiler"], 3_000);
+    put(&mut s, "mark", "# [[Boiler]]", &["boiler"], 4_000);
+    put(
+        &mut s,
+        "drain",
+        "[ ] Drain it [[Boiler]]",
+        &["boiler"],
+        5_000,
+    );
+    assert_eq!(shown(&s, "[[Boiler]]"), None);
+    assert_eq!(shown(&s, "[ ] [[Boiler]]"), None);
+    assert_eq!(shown(&s, "# [[Boiler]]"), None);
+    assert_eq!(shown(&s, "[ ] Drain it [[Boiler]]"), Some("[ ] Drain it"));
+}
+
+#[test]
+fn an_arrow_the_path_and_the_caret_read_a_note_without_its_linked_brackets() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    put(
+        &mut s,
+        "plumber",
+        "Call the plumber [[Boiler]]",
+        &["boiler"],
+        2_000,
+    );
+    put(&mut s, "washer", "Buy a washer", &["plumber"], 3_000);
+    type_in(&mut s, "washer");
+    let washer = s.rows.iter().find(|r| r.id == "washer").unwrap();
+    assert_eq!(washer.links, ["Call the plumber"]);
+
+    clear(&mut s);
+    s.take_caret();
+    select(&mut s, "Call the plumber [[Boiler]]");
+    assert_eq!(
+        s.take_caret().head,
+        Some("Call the plumber".len()),
+        "what is typed next goes before them"
+    );
+    s.act(Action::GoIn);
+    assert_eq!(path(&s), ["Call the plumber"]);
+}
+
+#[test]
+fn brackets_that_stop_naming_their_link_show_again() {
+    let mut s = session();
+    put(&mut s, "boiler", "Boiler", &[], 1_000);
+    put(
+        &mut s,
+        "plumber",
+        "Call the plumber [[Boiler]]",
+        &["boiler"],
+        2_000,
+    );
+    type_in(&mut s, "plumber");
+    assert_eq!(
+        shown(&s, "Call the plumber [[Boiler]]"),
+        Some("Call the plumber")
+    );
+    // Renamed elsewhere while the cursor holds the list still, the row is drawn again.
+    select(&mut s, "Call the plumber [[Boiler]]");
+    s.absorb([theirs("boiler", "Heater", 5_000)]);
+    let plumber = s.rows.iter().find(|r| r.id == "plumber").unwrap();
+    assert_eq!(plumber.shown, None);
+    assert_eq!(plumber.links, ["Heater"]);
+}

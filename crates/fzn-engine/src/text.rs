@@ -135,11 +135,36 @@ pub(crate) fn addresses(text: &str) -> Vec<std::ops::Range<usize>> {
     read(text).1
 }
 
-/// The facts of a text, and where its images' addresses are, read in one pass, so that what is
-/// rewritten as an image's address is exactly what is read as one.
-fn read(text: &str) -> (Facts, Vec<std::ops::Range<usize>>) {
+/// Where each `[[link]]` is in a text, in bytes, with the name [`facts`] reads in it, in the
+/// order they come: the links [`facts`] reads and no others, since it is the same reading.
+pub(crate) fn links_at(text: &str) -> Vec<(std::ops::Range<usize>, String)> {
+    let bytes: Vec<usize> = text
+        .char_indices()
+        .map(|(at, _)| at)
+        .chain([text.len()])
+        .collect();
+    read(text)
+        .2
+        .into_iter()
+        .map(|(at, name)| (bytes[at.start]..bytes[at.end], name))
+        .collect()
+}
+
+/// A text as [`read`] reads it: its facts, and where its images' addresses and its links are,
+/// in characters.
+type Reading = (
+    Facts,
+    Vec<std::ops::Range<usize>>,
+    Vec<(std::ops::Range<usize>, String)>,
+);
+
+/// The facts of a text, and where its images' addresses and its links are, read in one pass, so
+/// that what is rewritten as an image's address, or taken as a link, is exactly what is read as
+/// one.
+fn read(text: &str) -> Reading {
     let chars: Vec<char> = text.chars().collect();
     let mut addresses = Vec::new();
+    let mut links = Vec::new();
     let code = code(&chars);
     let mut spans = code.iter().peekable();
     let mut f = Facts::default();
@@ -176,6 +201,7 @@ fn read(text: &str) -> (Facts, Vec<std::ops::Range<usize>>) {
             })
         } else if c == '[' && chars.get(i + 1) == Some(&'[') {
             take_wikilink(&chars, i + 2).map(|(target, end)| {
+                links.push((i..end, target.clone()));
                 f.links.push(target);
                 end
             })
@@ -217,7 +243,7 @@ fn read(text: &str) -> (Facts, Vec<std::ops::Range<usize>>) {
     }
     f.dates.sort_unstable();
     f.dates.dedup();
-    (f, addresses)
+    (f, addresses, links)
 }
 
 /// The stretches of a text that are code, as character ranges, sorted and apart, with their
