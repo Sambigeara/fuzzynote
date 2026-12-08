@@ -1,9 +1,9 @@
 //! fzn: a blank page that remembers what you wrote.
 //!
-//! The command line is read by hand, because the manual is prose in fzn's own voice, which no
-//! parser writes, and the parsing is a few dozen lines. Whatever goes wrong is said on one line,
-//! `fzn: ` and why, and the exit status says what kind of wrong it was: 1 when nothing was done,
-//! 2 when the arguments made no sense, which is what a script or an agent driving fzn checks.
+//! The command line is read by hand, since the parsing is a few dozen lines. Whatever goes wrong
+//! is said on one line, `fzn: ` and why, and the exit status says what kind of wrong it was: 1
+//! when nothing was done, 2 when the arguments made no sense, which is what a script or an agent
+//! driving fzn checks.
 
 mod config;
 mod import;
@@ -25,120 +25,42 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use fzn_engine::{Seal, image};
 
 const USAGE: &str = "\
-fzn [--space NAME]                      open your notes
-fzn [--space NAME] query LINE           write what the line finds, one note to a line
-fzn [--space NAME] export               write every note, one to a line, oldest first
-fzn [--space NAME] apply [FILE]         write the notes given, from FILE or standard input
-fzn [--space NAME] tick ID [ID ...]     tick these tasks, by the ids query writes
-fzn [--space NAME] untick ID [ID ...]   bring these ticked tasks back
-fzn [--space NAME] write TEXT [--in LINE]...  write a note, in the place the lines go into
-fzn [--space NAME] image FILE [FILE ...]  keep images in the space, and write a reference to each
-fzn [--space NAME] image fzn:ID         write an image the space holds to standard output
-fzn [--space NAME] import-jsonl FILE    import such a file, or a fuzzynote 2022 export
-fzn [--space NAME] import-markdown DIR  import a directory of markdown pages (Silverbullet, Obsidian)
-fzn [--space NAME] key                  type the space's passphrase again
-fzn relay [--listen ADDRESS] [--web DIR] [--images SIZE]  pass notes between your devices
-fzn relay add NAME                      let NAME make spaces on this relay, and print the token once
-fzn relay token                         the same for the spaces at the relay's root
-fzn --help
-fzn --version                           say the version, and the commit and day it was built from
+fzn: a blank page that remembers what you wrote
 
-Notes live in spaces: separate sets of notes, one directory each under the root. Plain fzn opens
-the space named in ~/.config/fzn/config.toml, which is main to begin with. --space NAME (or -s)
-opens another, and creates it if it is new.
+usage:
+  fzn                            open your notes
+  fzn query LINE                 print what a line finds, one JSON line a note
+  fzn export                     print every live note, oldest first
+  fzn apply [FILE]               write back notes given as query prints them
+  fzn tick ID...                 tick these tasks, by the ids query prints
+  fzn untick ID...               bring them back
+  fzn write TEXT [--in LINE]...  write a note, in the place the lines go into
+  fzn image FILE...              keep images, and print a reference to each
+  fzn image fzn:ID               print an image the space holds
+  fzn import-jsonl FILE          restore an export, or a fuzzynote 2022 one
+  fzn import-markdown DIR        import markdown pages (Silverbullet, Obsidian)
+  fzn key                        type the space's passphrase again
+  fzn relay                      pass notes between devices, and serve the page
+  fzn relay add NAME             print a token that lets NAME make spaces
+  fzn relay token                print a token for spaces at the relay's root
 
-The root is --root DIR, else $FZN_ROOT, else the root in the config file, else ~/.fzn. Only fzn
-writes a space's directory. Several windows may have a space open at once on one machine, each
-in its own place, and what one writes the others list within a moment; query, export, apply,
-tick, untick, write and the importers work beside them. image keeps images beside them and
-writes no note; an image goes to the relay once a note refers to it and fzn is open here. A
-relay, not copying files, is how a space gets from one machine to another. With a relay named
-and no window open on the space, query, export, apply, tick, untick and write sync with it once
-before they read or write, and send what they wrote before they end; a relay out of reach is
-said on one line, not synced with HOST, and they go on with this machine's copy.
+options:
+  -s, --space NAME   the space, else the config's, else main; made if new
+  --root DIR         where spaces live, else $FZN_ROOT, the config's, ~/.fzn
+  --relay URL        the relay to sync with, else $FZN_RELAY, the config's
+  --listen ADDR      where the relay listens, else 127.0.0.1:3960
+  --web DIR          the page the relay serves, else the one built in
+  --images SIZE      the disk the relay's images may take, else 512M
+  -h, --help         this
+  -V, --version      the version, and the commit and day it was built from
 
-Every space has a passphrase. The first time fzn opens a space on a machine it asks for it,
-twice if the space is new, and keeps the key it makes from it in ~/.config/fzn/keys. Each note is
-sealed with that key before it is written, so neither the files nor a relay can be read without
-it. A forgotten passphrase is lost notes: there is no reset. If it was mistyped, fzn key asks
-again. $FZN_PASSPHRASE answers in place of the question, for scripts.
+A line is typed as in the app: words, \"a phrase\", #tag, @person, [ ], [x], a day
+or a span such as /-mon.. or ..2026-10-05, !word to leave out, ~bsv for heads by
+their letters. The config is ~/.config/fzn/config.toml, and $FZN_PASSPHRASE
+answers the passphrase question for scripts. Exit status is 0 when done, 1 when
+nothing was done and why is said, 2 when the arguments made no sense.
 
-query writes the notes a line finds, typed as on the line, one plain line of JSON each, readable
-without fzn: every one of them, archived ones too, in the order the app lists them. With nothing
-to rank by that is the space's order; on a line with a span it is oldest first by when each was
-written, or with [x] by when each was done, and newest first with a - before the span; otherwise
-it is best first. fzn query '#house /-mon..' is everything tagged #house written since last
-Monday, fzn query '[ ]' the open tasks, fzn query '[x] /-mon.. #work' the tasks in #work done
-since last Monday, whenever they were written, and fzn query '-..' every note newest first.
-export writes every live note the same way, oldest first. Neither writes anything, and jq orders
-and picks from either.
-
-apply reads such lines, one note each, and writes each note as it then reads, by the app's own
-rules: date words are written out, [[brackets]] become links, and a task's box and its archived
-flag follow each other, as Ctrl-V sets them. Its text, links, archived and deleted are taken
-from the line, and the rest is fzn's: a line with no id is a new note at the top, and where a
-note sits is not changed from outside. All or none: a line that is not a note, that names no
-note, or whose stamp is not the note's as it is held, since the note changed after it was read,
-is said, nothing is written, and apply exits 1. It writes each note it was given as it now
-stands, as query writes it, so fzn query '#old' | jq ... | fzn apply is a change with its
-receipt, and the same again writes nothing. tick and untick are the common case: each does to
-the tasks named what Ctrl-V does, [ ] to [x] and archived, or back. All three take the key kept
-for the space and never ask for the passphrase. import-jsonl is the way back in for a whole
-export: it takes the lines as they are, ids and times included, so it restores notes and does not
-edit them, and a file put in a space's directory is not read.
-
-write writes TEXT as a new note, as Enter on the line writes it: date words and /task are
-written out and [[brackets]] become links, and the note goes at the top of the place the --in
-lines go into, with that place's labels and linked to its note. From the top of the space,
-each --in LINE in turn is typed on the line and gone into as Tab goes: a line of labels into
-each label, and any other line into the one note it names, so --in '#house' --in '[ ]' is the
-place --in '#house [ ]' is. fzn write 'Bleed the radiators /task' --in '#house' writes [ ] Bleed
-the radiators #house, and with --in 'Boiler overhaul' instead the note is linked to the note
-named Boiler overhaul. A line that goes nowhere (it names no note, several, or the place already
-gone into) is said and nothing is written, exit 1; so is TEXT that is only labels, which names a
-place and not a note. A label is a place whether or not a note carries it yet, as in the app,
-so --in '#hoose' writes the note in #hoose. The note written is said back as query writes it, so
-a mistyped label shows there. Run twice, write writes two notes. It takes the key kept for the
-space as apply does, and writes no body: a body is written with apply.
-
-Exit status: 0 when done, 1 when nothing was written and why is said, 2 when the arguments made
-no sense.
-
-To sync, run fzn relay on a machine your devices can reach, and name that machine on each
-device: relay = \"ws://that-machine:3960\" in the config file, or --relay, or $FZN_RELAY. fzn then
-syncs whichever space it opens for as long as it is open, and works as before when the relay is
-out of reach. A relay serves every space under its root and holds their sealed lines, which it
-cannot read. Its root is its own: fzn will not open a space the relay holds. It listens on
-127.0.0.1:3960 unless --listen says otherwise. A space is entered with its passphrase: the relay
-asks each connection to prove the key and sends nothing before it does. A space is made with a
-token: fzn relay add NAME prints one for NAME's spaces, which live under NAME in the relay's
-root and are asked for as ws://NAME:TOKEN@host; fzn relay token prints one for the spaces at the
-root, which anyone who connects may make until then. Put the token in the relay's address on a
-device that makes spaces; a device that only opens spaces that exist needs none. The relay has
-no TLS, so let it listen only on a private network, or behind a proxy that has it, which the
-devices then name as wss://host, or wss://NAME:TOKEN@host. It also hands out the web app, which
-is built into fzn, so that a browser can open the relay's address and be one more device. With
---web DIR it hands out the page in that directory instead, the web directory of this
-repository, which is how the page is worked on.
-
-If fzn says a log has forked, two machines have been writing under one writer id, usually
-because a space's directory was copied from one to the other. Nothing is lost, and nothing is
-yours to do: each machine starts a new log of its own, which retires the shared one, and every
-note both wrote is kept.
-
-A date in a note is plain text, written 2026-10-16. /today, /tomorrow, /yesterday, a day of the
-week such as /fri, and /+3 or /-2 for days from today are quicker ways of typing one: saving the
-note writes the date in their place. /-mon is the last Monday before today.
-
-A note whose head starts [ ] is a task. Archiving it ticks it, [x], and bringing it back unticks
-it; a new note written starting [x] is done as it is written. Every line says when its note was
-archived, which for a task is when it was ticked, as done, and null while it is not.
-
-On the line, words find and everything else holds: \"a phrase\" must be in a note, #tag, @person
-and a day must be on it, [ ] holds the open tasks and [x] the done ones, archived or not, and a
-span such as /-mon 18:00.., 2026-10-01..2026-10-05 or ..2026-10-05 holds the notes written in it,
-or with [x] the tasks done in it; .. alone is all time. ~ at the start of the line finds heads by
-their letters in order: ~bsv finds Boiler service.";
+The rest is in the README: https://github.com/Sambigeara/fuzzynote/tree/rewrite";
 
 /// What `fzn query` with nothing after it is told.
 const QUERY_NEEDS: &str = "query needs a line, as typed in the app";
@@ -329,7 +251,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Args> {
             other => return Err(usage(format!("unknown argument {other:?}; see fzn --help"))),
         }
     }
-    // Asked for the manual, or the version, the rest is not read for sense.
+    // Asked for the help, or the version, the rest is not read for sense.
     if writing && !matches!(parsed.cmd, Cmd::Help | Cmd::Version) {
         let text = text
             .filter(|text| !text.trim().is_empty())

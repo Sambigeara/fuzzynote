@@ -121,7 +121,11 @@ each. With no relay named, nothing leaves the machine.
 
 The relay holds sealed lines it cannot read. The first time a space is opened on a machine,
 fzn asks for its passphrase (twice if the space is new) and keeps the key it derives; the same
-passphrase on another device opens the same notes. A forgotten passphrase cannot be recovered.
+passphrase on another device opens the same notes. A forgotten passphrase cannot be recovered. A
+mistyped one is typed again with `fzn key`, and `$FZN_PASSPHRASE` answers the question for scripts.
+
+If fzn says a log here is not the one elsewhere, a space's directory was copied from one machine
+to another. Nothing is lost and nothing is yours to do: fzn starts a new log of its own.
 
 `fzn --version` says the version and the commit and day it was built from, so
 `ssh nas.local fzn --version` says what the relay runs.

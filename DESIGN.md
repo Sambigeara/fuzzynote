@@ -372,12 +372,12 @@ added to the engine until daily use asks for it.
   plain line, oldest first, by your own hand and to wherever you point it, so notes can always be
   read and taken away without the app; it takes no line, and given one it names `fzn query` and
   writes nothing. `fzn query LINE` writes what that line finds at the top of the space, archived
-  notes too, in the order the app lists them, which its `--help` says, and never cut at the app's
-  500 rows. `fzn apply` takes such lines back and writes each note as it then reads, by the
-  session's rules for notes given from outside, all or none, beside the open app; its lines are
-  numbered as given, so a blank one before the end is a line that is not a note. `fzn tick ID …` and
-  `fzn untick ID …` do to the notes named, by the ids `query` writes, what Ctrl-V does to a task,
-  all or none, the flag deciding which way a task goes. `fzn write TEXT --in LINE …` writes one new
+  notes too, in the order the app lists them, and never cut at the app's 500 rows. `fzn apply`
+  takes such lines back and writes each note as it then reads, by the session's rules for notes
+  given from outside, all or none, beside the open app; its lines are numbered as given, so a blank
+  one before the end is a line that is not a note. `fzn tick ID …` and `fzn untick ID …` do to the
+  notes named, by the ids `query` writes, what Ctrl-V does to a task, all or none, the flag
+  deciding which way a task goes. `fzn write TEXT --in LINE …` writes one new
   note as Enter on the line writes it, in the place the `--in` lines go into: from the top of the
   space each is put on the line and gone into as Tab on the line goes into it, so the note takes the
   place's labels and its link to the place's note by the session's own rules and by nothing
@@ -394,7 +394,7 @@ added to the engine until daily use asks for it.
   image the space holds under that id to standard output, never to a terminal, by your own hand as
   an export is. It syncs nothing: an image goes to the relay once a note refers to it and a window
   here is open. Every command says what went wrong on one line, `fzn: ` and why, and exits 1 when
-  nothing was done and 2 when its arguments made no sense, without printing the manual.
+  nothing was done and 2 when its arguments made no sense, without printing the help.
   `fzn import-jsonl` is the way back in for a whole export, a restore and not an edit, since it
   takes ids and times as they are given, and `fzn import-markdown` reads a directory of pages (see
   "Imported pages become the notes they would have been"); a plain file is not read as a log by
@@ -4793,6 +4793,11 @@ the app now does is described above; an entry repeats it only where the reason n
   named without its box and the labels that end it and not without its brackets, so at the top
   typing `call the plumber` names no note and Tab goes nowhere, and `[[call` does not offer it, a
   head holding brackets being a name brackets cannot hold: the row reads words that do not name it.
+
+- **`--help` is a synopsis.** Decided 2026-12-08, at Sam's ask. The help was the manual, prose in
+  fzn's own voice, and every command added a paragraph to it until it ran to 114 lines restating
+  the README. It is now one screen: the commands, the flags, the line in a sentence and the exit
+  status. The README is the manual, and a command that refuses says why on one line.
 
 ## Open questions
 - One CRDT document per note or one per space? Per note makes sharing a note trivial; per space is
