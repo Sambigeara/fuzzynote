@@ -1,6 +1,6 @@
 module github.com/sambigeara/fuzzynote
 
-go 1.24
+go 1.25.0
 
 require (
 	github.com/ardanlabs/conf v1.5.0
@@ -30,5 +30,5 @@ require (
 	github.com/rivo/uniseg v0.2.0 // indirect
 	golang.org/x/sys v0.8.0 // indirect
 	golang.org/x/term v0.8.0 // indirect
-	golang.org/x/text v0.9.0 // indirect
+	golang.org/x/text v0.39.0 // indirect
 )
